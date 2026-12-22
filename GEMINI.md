@@ -3,7 +3,7 @@
 **DeQR** is a simple, no-nonsense, privacy-first, ad-free, open-source, and login-free web app for generating QR codes. It runs completely inside the browser using React and Vite.
 
 ## Architecture
-- **Framework**: React 18, built with Vite 5.
+- **Framework**: React 19, built with Vite 8.
 - **Styling**: Vanilla CSS (`src/index.css`) emphasizing Glassmorphism and a dark mode aesthetic.
 - **Core Library**: `qrcode.react` to generate HTML canvases dynamically as the user types.
 - **Testing**: `Vitest`, `@testing-library/react`, and `happy-dom`.

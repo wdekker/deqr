@@ -27,7 +27,7 @@ yarn test
 ```
 
 ## Tech Stack
-- Frontend: `React 18` + `Vite`
+- Frontend: `React 19` + `Vite`
 - Rendering: `qrcode.react`
 - Testing: `Vitest` + `React Testing Library`
 - Styling: Plain CSS
