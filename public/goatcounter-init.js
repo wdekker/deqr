@@ -1,5 +1,3 @@
 window.goatcounter = {
-  path: function (p) {
-    return 'deqr.dekker.dev' + (p || '/');
-  },
+  path: (p) => `deqr.dekker.dev${p || '/'}`,
 };

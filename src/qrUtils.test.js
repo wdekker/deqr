@@ -1,9 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
-  getUtf8ByteLength,
-  getQRLevel,
-  getContrastRatio,
   getColorWarning,
+  getContrastRatio,
+  getQRLevel,
+  getUtf8ByteLength,
 } from './qrUtils';
 
 describe('qrUtils', () => {

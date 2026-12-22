@@ -20,12 +20,7 @@
 
 body {
   font-family:
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
+    system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background-color: var(--bg-color);
   background-image:
     radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.15) 0px, transparent 50%),
@@ -39,6 +34,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* biome-ignore-start lint/complexity/noImportantStyles: required for visually-hidden utility */
 .visually-hidden:where(:not(:focus-within, :active)) {
   position: absolute !important;
   clip-path: inset(50%) !important;
@@ -50,6 +46,7 @@ body {
   border: 0 !important;
   white-space: nowrap !important;
 }
+/* biome-ignore-end lint/complexity/noImportantStyles: required for visually-hidden utility */
 
 .app-container {
   width: 100%;
@@ -230,10 +227,6 @@ body {
   flex-wrap: wrap;
 }
 
-.secondary-actions .btn {
-  flex: 1 1 140px;
-}
-
 .btn {
   display: flex;
   align-items: center;
@@ -254,6 +247,10 @@ body {
     box-shadow 0.2s ease,
     transform 0.2s ease;
   font-family: inherit;
+}
+
+.secondary-actions .btn {
+  flex: 1 1 140px;
 }
 
 .btn-primary {
@@ -375,14 +372,14 @@ body {
     border-color 0.2s ease;
 }
 
-.btn-reset:hover:not(:disabled) {
-  color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.12);
-}
-
 .btn-reset:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.btn-reset:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .color-pickers {

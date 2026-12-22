@@ -1,22 +1,22 @@
-import { useState, useRef, useEffect, Component } from 'react';
 import { QRCodeCanvas, QRCodeSVG } from 'qrcode.react';
+import { Component, useEffect, useRef, useState } from 'react';
 import {
-  Download,
-  Share2,
-  QrCode,
+  AlertTriangle,
+  Check,
   ChevronDown,
   ChevronUp,
   Copy,
-  Check,
+  Download,
+  QrCode,
   RotateCcw,
-  AlertTriangle,
-} from 'lucide-react';
+  Share2,
+} from './Icons';
 import {
-  MAX_CHARS,
-  DEFAULT_FG_COLOR,
   DEFAULT_BG_COLOR,
-  getQRLevel,
+  DEFAULT_FG_COLOR,
   getColorWarning,
+  getQRLevel,
+  MAX_CHARS,
 } from './qrUtils';
 
 class ErrorBoundary extends Component {
@@ -49,6 +49,17 @@ class ErrorBoundary extends Component {
       );
     }
     return this.props.children;
+  }
+}
+
+// Safely trigger GoatCounter custom events
+function trackEvent(path, title) {
+  if (window.goatcounter?.count) {
+    window.goatcounter.count({
+      path: `deqr.dekker.dev/${path}`,
+      title: title,
+      event: true,
+    });
   }
 }
 
@@ -96,17 +107,6 @@ function App() {
   const colorWarning = getColorWarning(fgColor, bgColor);
   const hasCustomColors =
     fgColor !== DEFAULT_FG_COLOR || bgColor !== DEFAULT_BG_COLOR;
-
-  // Safely trigger GoatCounter custom events
-  const trackEvent = (path, title) => {
-    if (window.goatcounter && window.goatcounter.count) {
-      window.goatcounter.count({
-        path: `deqr.dekker.dev/${path}`,
-        title: title,
-        event: true,
-      });
-    }
-  };
 
   // Analytics for generating QR code (debounced to avoid spamming on keystrokes)
   useEffect(() => {
