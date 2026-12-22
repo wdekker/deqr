@@ -2,7 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://gc.zgo.at; connect-src 'self' https://dekker-dev.goatcounter.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self';" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://gc.zgo.at; connect-src 'self' https://dekker-dev.goatcounter.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self';" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DeQR - Free Privacy-First QR Code Generator</title>
     <meta name="description" content="Generate QR codes instantly. DeQR is a simple, no-nonsense, privacy-first, ad-free, open-source, and login-free web app for generating QR codes directly in your browser." />
@@ -31,11 +32,7 @@
     <script type="module" src="/src/main.jsx"></script>
     
     <!-- GoatCounter Analytics -->
-    <script>
-      window.goatcounter = {
-        path: function(p) { return 'deqr.dekker.dev' + (p || '/') }
-      };
-    </script>
-    <script data-goatcounter="https://dekker-dev.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+    <script src="/goatcounter-init.js"></script>
+    <script data-goatcounter="https://dekker-dev.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   </body>
 </html>

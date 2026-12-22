@@ -23,7 +23,7 @@ jobs:
     - name: Corepack Enable
       run: corepack enable
     - name: Install dependencies
-      run: yarn install
+      run: yarn install --immutable
     - name: Run Security Audit
       run: yarn npm audit --environment production
     - name: Run ESLint
@@ -47,7 +47,7 @@ jobs:
     - name: Corepack Enable
       run: corepack enable
     - name: Install dependencies
-      run: yarn install
+      run: yarn install --immutable
     - name: Build project
       run: yarn build
     - name: Setup Pages

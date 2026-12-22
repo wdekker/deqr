@@ -1,8 +1,24 @@
 import { useState, useRef, useEffect, Component } from 'react';
-import { QRCodeCanvas } from 'qrcode.react';
-import { Download, Share2, QrCode, ChevronDown, ChevronUp } from 'lucide-react';
+import { QRCodeCanvas, QRCodeSVG } from 'qrcode.react';
+import {
+  Download,
+  Share2,
+  QrCode,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Check,
+  RotateCcw,
+  AlertTriangle,
+} from 'lucide-react';
+import {
+  MAX_CHARS,
+  DEFAULT_FG_COLOR,
+  DEFAULT_BG_COLOR,
+  getQRLevel,
+  getColorWarning,
+} from './qrUtils';
 
-/* eslint-disable react/prop-types */
 class ErrorBoundary extends Component {
   constructor(props) {
     super(props);
@@ -14,7 +30,10 @@ class ErrorBoundary extends Component {
   }
 
   componentDidUpdate(prevProps) {
-    if (prevProps.resetDependency !== this.props.resetDependency && this.state.hasError) {
+    if (
+      prevProps.resetDependency !== this.props.resetDependency &&
+      this.state.hasError
+    ) {
       this.setState({ hasError: false });
     }
   }
@@ -23,7 +42,9 @@ class ErrorBoundary extends Component {
     if (this.state.hasError) {
       return (
         <div className="empty-state">
-          <p style={{ color: '#ef4444', fontSize: '0.9rem', padding: '1rem' }}>⚠️ Data too large or complex for a QR code.</p>
+          <p className="error-message">
+            Data too large or complex for a QR code.
+          </p>
         </div>
       );
     }
@@ -34,9 +55,10 @@ class ErrorBoundary extends Component {
 function App() {
   const [inputValue, setInputValue] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [fgColor, setFgColor] = useState('#000000');
-  const [bgColor, setBgColor] = useState('#ffffff');
-  const [pop, setPop] = useState(false);
+  const [fgColor, setFgColor] = useState(DEFAULT_FG_COLOR);
+  const [bgColor, setBgColor] = useState(DEFAULT_BG_COLOR);
+  const [copied, setCopied] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
   const [canShare] = useState(() => {
     if (typeof navigator !== 'undefined' && navigator.canShare) {
       try {
@@ -48,24 +70,32 @@ function App() {
     }
     return false;
   });
+  const [canCopy] = useState(
+    () =>
+      typeof navigator !== 'undefined' &&
+      typeof navigator.clipboard !== 'undefined' &&
+      typeof navigator.clipboard.write === 'function' &&
+      typeof ClipboardItem !== 'undefined'
+  );
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [showIosPrompt, setShowIosPrompt] = useState(false);
   const [isIosDevice] = useState(() => {
     if (typeof window === 'undefined' || !window.navigator) return false;
-    const isIos = /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
-    const isStandalone = ('standalone' in window.navigator) && window.navigator.standalone;
+    const isIos = /iphone|ipad|ipod/.test(
+      window.navigator.userAgent.toLowerCase()
+    );
+    const isStandalone =
+      'standalone' in window.navigator && window.navigator.standalone;
     return isIos && !isStandalone;
   });
 
-  const qrRef = useRef(null);
-  const MAX_CHARS = 2000;
+  const canvasRef = useRef(null);
+  const svgRef = useRef(null);
+  const copyTimerRef = useRef(null);
 
-  const getQRLevel = (length) => {
-    if (length > 1600) return 'L';
-    if (length > 1000) return 'M';
-    if (length > 500) return 'Q';
-    return 'H';
-  };
+  const colorWarning = getColorWarning(fgColor, bgColor);
+  const hasCustomColors =
+    fgColor !== DEFAULT_FG_COLOR || bgColor !== DEFAULT_BG_COLOR;
 
   // Safely trigger GoatCounter custom events
   const trackEvent = (path, title) => {
@@ -87,18 +117,6 @@ function App() {
     return () => clearTimeout(timer);
   }, [inputValue]);
 
-  // Trigger brief pop animation when input changes
-  useEffect(() => {
-    if (inputValue) {
-      const startTimer = setTimeout(() => setPop(true), 10);
-      const endTimer = setTimeout(() => setPop(false), 310);
-      return () => {
-        clearTimeout(startTimer);
-        clearTimeout(endTimer);
-      };
-    }
-  }, [inputValue]);
-
   // Capture PWA install prompt for Android/Desktop
   useEffect(() => {
     const handler = (e) => {
@@ -107,6 +125,15 @@ function App() {
     };
     window.addEventListener('beforeinstallprompt', handler);
     return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  // Clean up clipboard feedback timer on unmount
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
   }, []);
 
   const handleInstallClick = async () => {
@@ -121,35 +148,104 @@ function App() {
     }
   };
 
-  const handleDownloadOrShare = async () => {
-    if (!qrRef.current) return;
-    
-    const canvas = qrRef.current.querySelector('canvas');
+  const triggerPngDownload = (canvas) => {
+    trackEvent('download-qr', 'Downloaded QR Code');
+    const link = document.createElement('a');
+    link.download = `qrcode-${Date.now()}.png`;
+    link.href = canvas.toDataURL('image/png');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setStatusMessage('QR code PNG downloaded.');
+  };
+
+  const handleDownloadOrShare = () => {
+    const canvas = canvasRef.current;
     if (!canvas) return;
 
     if (canShare) {
-      trackEvent('share-qr', 'Shared QR Code');
       canvas.toBlob(async (blob) => {
-        if (!blob) return;
-        const file = new File([blob], `qrcode-${Date.now()}.png`, { type: 'image/png' });
+        if (!blob) {
+          triggerPngDownload(canvas);
+          return;
+        }
+        const file = new File([blob], `qrcode-${Date.now()}.png`, {
+          type: 'image/png',
+        });
         try {
           await navigator.share({
             title: 'DeQR Code',
-            files: [file]
+            files: [file],
           });
+          trackEvent('share-qr', 'Shared QR Code');
+          setStatusMessage('QR code shared.');
         } catch (err) {
-          console.log('User canceled share or an error occurred.', err);
+          if (err && err.name === 'AbortError') return;
+          triggerPngDownload(canvas);
         }
       }, 'image/png');
     } else {
-      trackEvent('download-qr', 'Downloaded QR Code');
-      const link = document.createElement('a');
-      link.download = `qrcode-${Date.now()}.png`;
-      link.href = canvas.toDataURL('image/png');
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      triggerPngDownload(canvas);
     }
+  };
+
+  const handleCopyImage = () => {
+    const canvas = canvasRef.current;
+    if (!canvas || !canCopy) return;
+
+    canvas.toBlob(async (blob) => {
+      if (!blob) {
+        setStatusMessage('Could not copy QR code to clipboard.');
+        return;
+      }
+      try {
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'image/png': blob }),
+        ]);
+        trackEvent('copy-qr', 'Copied QR Code');
+        setCopied(true);
+        setStatusMessage('QR code copied to clipboard.');
+        if (copyTimerRef.current) {
+          clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = setTimeout(() => {
+          setCopied(false);
+        }, 2000);
+      } catch {
+        setStatusMessage('Could not copy QR code to clipboard.');
+      }
+    }, 'image/png');
+  };
+
+  const handleDownloadSvg = () => {
+    const svg = svgRef.current;
+    if (!svg) return;
+
+    const clone = svg.cloneNode(true);
+    if (!clone.getAttribute('xmlns')) {
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    }
+    const svgMarkup = new XMLSerializer().serializeToString(clone);
+    const blob = new Blob([svgMarkup], {
+      type: 'image/svg+xml;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+
+    trackEvent('download-svg', 'Downloaded QR Code SVG');
+    const link = document.createElement('a');
+    link.download = `qrcode-${Date.now()}.svg`;
+    link.href = url;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setStatusMessage('QR code SVG downloaded.');
+  };
+
+  const handleResetColors = () => {
+    setFgColor(DEFAULT_FG_COLOR);
+    setBgColor(DEFAULT_BG_COLOR);
+    setStatusMessage('Colors reset to default.');
   };
 
   return (
@@ -165,112 +261,211 @@ function App() {
           <div className="input-with-counter">
             <textarea
               id="qr-input"
+              aria-describedby="char-counter"
               value={inputValue}
-              onChange={(e) => setInputValue(e.target.value.trimStart().slice(0, MAX_CHARS))}
+              onChange={(e) =>
+                setInputValue(e.target.value.trimStart().slice(0, MAX_CHARS))
+              }
               placeholder="e.g. https://example.com"
               autoComplete="off"
               spellCheck="false"
               maxLength={MAX_CHARS}
               rows={4}
             />
-            <div className={`char-counter ${inputValue.length >= MAX_CHARS ? 'limit-reached' : ''}`}>
+            <div
+              id="char-counter"
+              className={`char-counter ${inputValue.length >= MAX_CHARS ? 'limit-reached' : ''}`}
+            >
               {inputValue.length}/{MAX_CHARS}
             </div>
           </div>
         </div>
 
-        <button 
-          className="advanced-toggle" 
+        <button
+          type="button"
+          className="advanced-toggle"
+          aria-expanded={showAdvanced}
+          aria-controls="advanced-options"
           onClick={() => setShowAdvanced(!showAdvanced)}
         >
-          {showAdvanced ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          {showAdvanced ? (
+            <ChevronUp size={16} aria-hidden="true" />
+          ) : (
+            <ChevronDown size={16} aria-hidden="true" />
+          )}
           Advanced Options
         </button>
 
         {showAdvanced && (
-          <div className="advanced-content">
-            <div className="input-group">
-              <label>Custom Colors</label>
+          <div id="advanced-options" className="advanced-content">
+            <fieldset className="color-fieldset">
+              <legend>Custom Colors</legend>
               <div className="color-pickers">
                 <div className="color-picker">
-                  <input 
-                    type="color" 
-                    value={fgColor} 
-                    onChange={(e) => setFgColor(e.target.value)} 
+                  <input
+                    id="fg-color"
+                    type="color"
+                    value={fgColor}
+                    onChange={(e) => setFgColor(e.target.value)}
                   />
-                  <span>Foreground</span>
+                  <label htmlFor="fg-color">Foreground</label>
                 </div>
                 <div className="color-picker">
-                  <input 
-                    type="color" 
-                    value={bgColor} 
-                    onChange={(e) => setBgColor(e.target.value)} 
+                  <input
+                    id="bg-color"
+                    type="color"
+                    value={bgColor}
+                    onChange={(e) => setBgColor(e.target.value)}
                   />
-                  <span>Background</span>
+                  <label htmlFor="bg-color">Background</label>
                 </div>
               </div>
-            </div>
+              <button
+                type="button"
+                className="btn-reset"
+                onClick={handleResetColors}
+                disabled={!hasCustomColors}
+              >
+                <RotateCcw size={14} aria-hidden="true" />
+                Reset Colors
+              </button>
+            </fieldset>
           </div>
         )}
 
         <div className="qr-display-container">
           {inputValue ? (
-            <div className={`qr-code-wrapper ${pop ? 'animate-pop' : ''}`} ref={qrRef} style={{ background: bgColor }}>
+            <div className="qr-code-wrapper">
               <ErrorBoundary resetDependency={inputValue}>
                 <QRCodeCanvas
+                  ref={canvasRef}
                   value={inputValue}
-                  size={200}
+                  size={512}
                   fgColor={fgColor}
                   bgColor={bgColor}
-                  level={getQRLevel(inputValue.length)}
-                  includeMargin={false}
+                  level={getQRLevel(inputValue)}
+                  marginSize={4}
+                  role="img"
+                  aria-label="Generated QR code"
+                  title="Generated QR code"
+                  style={{ width: '220px', height: '220px', display: 'block' }}
                 />
+                <div hidden>
+                  <QRCodeSVG
+                    ref={svgRef}
+                    value={inputValue}
+                    size={512}
+                    fgColor={fgColor}
+                    bgColor={bgColor}
+                    level={getQRLevel(inputValue)}
+                    marginSize={4}
+                  />
+                </div>
               </ErrorBoundary>
             </div>
           ) : (
             <div className="empty-state">
-              <QrCode size={48} strokeWidth={1} />
+              <QrCode size={48} strokeWidth={1} aria-hidden="true" />
               <p>Enter text to generate QR</p>
             </div>
           )}
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', width: '100%' }}>
-          <button 
-            className="btn btn-primary" 
+        {colorWarning && (
+          <p className="contrast-warning" role="status">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>{colorWarning}</span>
+          </p>
+        )}
+
+        <div className="actions-stack">
+          <button
+            type="button"
+            className="btn btn-primary"
             onClick={handleDownloadOrShare}
             disabled={!inputValue}
-            style={{ width: '100%' }}
           >
             {canShare ? (
-              <><Share2 size={20} /> Share QR Code</>
+              <>
+                <Share2 size={20} aria-hidden="true" /> Share QR Code
+              </>
             ) : (
-              <><Download size={20} /> Save QR Code</>
+              <>
+                <Download size={20} aria-hidden="true" /> Save QR Code
+              </>
             )}
           </button>
-          
+
+          <div className="secondary-actions">
+            {canCopy && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleCopyImage}
+                disabled={!inputValue}
+              >
+                {copied ? (
+                  <>
+                    <Check size={16} aria-hidden="true" /> Copied!
+                  </>
+                ) : (
+                  <>
+                    <Copy size={16} aria-hidden="true" /> Copy PNG
+                  </>
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleDownloadSvg}
+              disabled={!inputValue}
+            >
+              <Download size={16} aria-hidden="true" /> Save SVG
+            </button>
+          </div>
+
           {(deferredPrompt || isIosDevice) && (
-            <button 
-              className="btn" 
+            <button
+              type="button"
+              className="btn btn-install"
               onClick={handleInstallClick}
-              style={{ width: '100%', background: 'rgba(255, 255, 255, 0.1)', color: '#fff', border: '1px solid rgba(255,255,255,0.2)' }}
             >
               Install App
             </button>
           )}
 
           {showIosPrompt && (
-            <div style={{ padding: '0.75rem', background: 'rgba(255,255,255,0.1)', borderRadius: '0.5rem', fontSize: '0.85rem', textAlign: 'center', color: '#e2e8f0', marginTop: '0.5rem' }}>
-              To install on iOS: Tap the <strong>Share</strong> button at the bottom of Safari, then select <strong>Add to Home Screen</strong>.
+            <div className="ios-prompt">
+              To install on iOS: Tap the <strong>Share</strong> button at the
+              bottom of Safari, then select <strong>Add to Home Screen</strong>.
             </div>
           )}
         </div>
+
+        <p className="visually-hidden" role="status" aria-live="polite">
+          {statusMessage}
+        </p>
       </main>
 
       <footer className="footer-links">
-        <a href="https://github.com/wdekker/deqr" target="_blank" rel="noopener noreferrer">Open Source on GitHub</a>
-        <span className="dot">•</span>
-        <a href="https://www.dekker.dev/contact/" target="_blank" rel="noopener noreferrer">Contact</a>
+        <a
+          href="https://github.com/wdekker/deqr"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open Source on GitHub
+        </a>
+        <span className="dot" aria-hidden="true">
+          •
+        </span>
+        <a
+          href="https://www.dekker.dev/contact/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Contact
+        </a>
       </footer>
     </div>
   );
